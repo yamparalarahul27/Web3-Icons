@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { LogoImg } from "../logo-img";
+import { MagnifyingGlass } from "@phosphor-icons/react";
+import { useMemo, useState } from "react";
 import { CHAINS, resolveLogo, type Asset, type LogoQuality, type LogoSet } from "@fin/shared";
 
 type VariantTarget = "default" | "rounded" | "semi-rounded";
@@ -11,77 +13,6 @@ const VARIANT_OPTIONS: { value: VariantTarget; label: string }[] = [
   { value: "semi-rounded", label: "Semi-rounded variant" },
 ];
 
-/** Custom dark-themed dropdown replacing the native <select> for the upload target. */
-function VariantDropdown({
-  value,
-  onChange,
-  disabled,
-}: {
-  value: VariantTarget;
-  onChange: (v: VariantTarget) => void;
-  disabled?: boolean;
-}) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    function onDown(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    }
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
-  }, []);
-  const current = VARIANT_OPTIONS.find((o) => o.value === value) ?? VARIANT_OPTIONS[0]!;
-
-  return (
-    <div ref={ref} className="relative">
-      <button
-        type="button"
-        disabled={disabled}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center justify-between rounded-lg border border-neutral-800 bg-neutral-900/60 px-3 py-1.5 text-xs text-neutral-300 transition-colors hover:border-neutral-600 focus:border-neutral-600 disabled:opacity-50"
-      >
-        {current.label}
-        <svg
-          className={`size-3.5 text-neutral-500 transition-transform ${open ? "rotate-180" : ""}`}
-          viewBox="0 0 20 20"
-          fill="none"
-          aria-hidden
-        >
-          <path d="m6 8 4 4 4-4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      </button>
-      {open && (
-        <ul
-          role="listbox"
-          className="absolute z-20 mt-1 w-full overflow-hidden rounded-lg border border-neutral-800 bg-neutral-950/95 p-1 shadow-xl backdrop-blur"
-        >
-          {VARIANT_OPTIONS.map((o) => (
-            <li key={o.value}>
-              <button
-                type="button"
-                role="option"
-                aria-selected={o.value === value}
-                onClick={() => {
-                  onChange(o.value);
-                  setOpen(false);
-                }}
-                className={`flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-xs transition-colors hover:bg-neutral-800 ${
-                  o.value === value ? "text-neutral-100" : "text-neutral-400"
-                }`}
-              >
-                {o.label}
-                {o.value === value && <span className="text-emerald-400">✓</span>}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
 const QUALITY_LABEL: Record<LogoQuality, string> = {
   missing: "Missing",
   needs_review: "Needs review",
@@ -90,10 +21,10 @@ const QUALITY_LABEL: Record<LogoQuality, string> = {
 };
 
 const QUALITY_STYLE: Record<LogoQuality, string> = {
-  missing: "bg-red-500/15 text-red-300 ring-red-500/30",
-  needs_review: "bg-amber-500/15 text-amber-300 ring-amber-500/30",
-  ok: "bg-neutral-500/15 text-neutral-300 ring-neutral-500/30",
-  curated: "bg-emerald-500/15 text-emerald-300 ring-emerald-500/30",
+  missing: "bg-[#fcebec] text-[var(--neg)]",
+  needs_review: "bg-[#fcf2df] text-[#8e600b]",
+  ok: "bg-[var(--bg)] text-[var(--muted)]",
+  curated: "bg-[#e4f5ec] text-[var(--pos)]",
 };
 
 type Filter = "all" | LogoQuality;
@@ -103,13 +34,20 @@ export function UploadQueue({ initialAssets }: { initialAssets: Asset[] }) {
   const [assets, setAssets] = useState(initialAssets);
   const [filter, setFilter] = useState<Filter>("all");
 
+  const [query, setQuery] = useState("");
+  const [limit, setLimit] = useState(60);
+
   const counts = useMemo(() => {
     const c: Record<string, number> = { all: assets.length };
     for (const a of assets) c[a.quality] = (c[a.quality] ?? 0) + 1;
     return c;
   }, [assets]);
 
-  const visible = filter === "all" ? assets : assets.filter((a) => a.quality === filter);
+  const term = query.toLowerCase().trim();
+  const visible = assets.filter((a) =>
+    (filter === "all" || a.quality === filter) &&
+    (!term || [a.name, a.symbol, a.address, a.chain].some((v) => v.toLowerCase().includes(term)))
+  );
 
   function onUploaded(id: string, logo: LogoSet) {
     setAssets((prev) =>
@@ -121,31 +59,42 @@ export function UploadQueue({ initialAssets }: { initialAssets: Asset[] }) {
 
   return (
     <div>
-      <div className="mb-6 flex flex-wrap gap-2">
-        {FILTERS.map((f) => (
-          <button
-            key={f}
-            onClick={() => setFilter(f)}
-            className={`rounded-full px-3 py-1 text-sm ring-1 transition ${
-              filter === f
-                ? "bg-white text-neutral-900 ring-white"
-                : "text-neutral-300 ring-neutral-700 hover:ring-neutral-500"
-            }`}
-          >
-            {f === "all" ? "All" : QUALITY_LABEL[f]}
-            <span className="ml-1.5 text-xs opacity-70">{counts[f] ?? 0}</span>
-          </button>
-        ))}
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="segments flex-wrap !rounded-2xl" role="group" aria-label="Logo quality">
+          {FILTERS.map((f) => (
+            <button
+              key={f}
+              onClick={() => { setFilter(f); setLimit(60); }}
+              aria-pressed={filter === f}
+            >
+              {f === "all" ? "All" : QUALITY_LABEL[f]}
+              <span className="num">{counts[f] ?? 0}</span>
+            </button>
+          ))}
+        </div>
+        <label className="search focus-within:!outline-[var(--brand)]">
+          <MagnifyingGlass size={17} aria-hidden />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => { setQuery(e.target.value); setLimit(60); }}
+            placeholder="Search by name, symbol, contract or chain"
+            aria-label="Find an asset to review"
+          />
+        </label>
       </div>
 
       {visible.length === 0 ? (
-        <p className="text-sm text-neutral-500">Nothing in this bucket.</p>
+        <p className="panel">No assets match those filters.</p>
       ) : (
         <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {visible.map((asset) => (
+          {visible.slice(0, limit).map((asset) => (
             <AssetCard key={asset.id} asset={asset} onUploaded={onUploaded} />
           ))}
         </ul>
+      )}
+      {visible.length > limit && (
+        <button className="button load-more" onClick={() => setLimit(limit + 60)}>Show more</button>
       )}
     </div>
   );
@@ -203,41 +152,47 @@ function AssetCard({
   }
 
   return (
-    <li className="flex flex-col gap-3 rounded-xl border border-neutral-800 bg-neutral-900/50 p-4">
+    <li className="panel flex flex-col gap-3">
       {/* Header links to the public asset page (sizes, variants, fallback, …). */}
       <Link
         href={href}
-        className="group -m-1 flex items-start gap-3 rounded-lg p-1 transition-colors hover:bg-neutral-800/40"
+        prefetch={false}
+        className="group -m-1 flex items-start gap-3 rounded-lg p-1 transition-colors hover:bg-[var(--hover)]"
       >
-        <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[repeating-conic-gradient(#262626_0_25%,#1a1a1a_0_50%)] bg-[length:14px_14px]">
-          {previewSrc ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={previewSrc} alt={asset.symbol} className="size-12 object-contain" />
-          ) : (
-            <span className="text-[10px] text-neutral-500">no logo</span>
-          )}
+        <div className="flex size-14 shrink-0 items-center justify-center rounded-lg bg-[var(--hover)]">
+          <LogoImg key={previewSrc} src={previewSrc} symbol={asset.symbol} size={44} />
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span className="truncate font-medium group-hover:text-white">{asset.symbol}</span>
+            <span className="truncate font-medium group-hover:text-[var(--brand)]">{asset.symbol}</span>
             <span
-              className={`rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide ring-1 ${QUALITY_STYLE[asset.quality]}`}
+              className={`rounded-full px-2 py-0.5 shrink-0 text-xs font-medium ${QUALITY_STYLE[asset.quality]}`}
             >
               {QUALITY_LABEL[asset.quality]}
             </span>
-            <span className="ml-auto text-xs text-neutral-600 opacity-0 transition-opacity group-hover:opacity-100">
+            <span className="ml-auto shrink-0 text-xs text-[var(--brand)]">
               View ↗
             </span>
           </div>
-          <p className="truncate text-sm text-neutral-400">{asset.name}</p>
-          <p className="mt-0.5 truncate text-xs text-neutral-600">
+          <p className="truncate text-sm text-[var(--muted)]">{asset.name}</p>
+          <p className="mt-0.5 truncate text-xs text-[var(--muted)]">
             {chainLabel}
             {logo ? ` · src ${logo.sourceWidth}×${logo.sourceHeight}` : ""}
           </p>
         </div>
       </Link>
 
-      <VariantDropdown value={target} onChange={setTarget} disabled={busy} />
+      <select
+        className="h-10 rounded-lg border border-[var(--line)] bg-[var(--surface)] px-3 text-sm"
+        value={target}
+        aria-label={`Upload target for ${asset.symbol}`}
+        disabled={busy}
+        onChange={(e) => setTarget(e.target.value as VariantTarget)}
+      >
+        {VARIANT_OPTIONS.map((option) => (
+          <option key={option.value} value={option.value}>{option.label}</option>
+        ))}
+      </select>
 
       <label
         onDragOver={(e) => {
@@ -251,16 +206,16 @@ function AssetCard({
           const f = e.dataTransfer.files?.[0];
           if (f) void upload(f);
         }}
-        className={`flex cursor-pointer items-center justify-center rounded-lg border border-dashed px-3 py-3 text-center text-xs transition ${
+        className={`focus-within:outline-2 focus-within:outline-[var(--brand)] flex cursor-pointer items-center justify-center rounded-lg border border-dashed px-3 py-3 text-center text-xs transition ${
           dragging
-            ? "border-white bg-white/5 text-neutral-200"
-            : "border-neutral-700 text-neutral-400 hover:border-neutral-500"
+            ? "border-[var(--brand)] bg-[var(--brand-soft)] text-[var(--brand)]"
+            : "border-[var(--muted)] text-[var(--muted)] hover:border-[var(--brand)] hover:bg-[var(--hover)]"
         } ${busy ? "pointer-events-none opacity-60" : ""}`}
       >
         <input
           type="file"
           accept="image/png,image/jpeg,image/webp,image/svg+xml"
-          className="hidden"
+          className="sr-only"
           disabled={busy}
           onChange={(e) => {
             const f = e.target.files?.[0];
@@ -275,8 +230,8 @@ function AssetCard({
             : `Drop a ${target} variant image`}
       </label>
 
-      {note && <p className="text-xs text-emerald-400">{note}</p>}
-      {error && <p className="text-xs text-red-400">{error}</p>}
+      {note && <p className="text-xs text-[var(--pos)]">{note}</p>}
+      {error && <p role="alert" className="text-xs text-[var(--neg)]">{error}</p>}
     </li>
   );
 }
