@@ -1,3 +1,4 @@
+import "./asset.css";
 import { notFound } from "next/navigation";
 import { loadCatalog } from "../../../../lib/manifest";
 import { AssetDetail } from "./asset-detail";
@@ -16,5 +17,5 @@ export default async function AssetPage({
   const asset = catalog.find((a) => a.chain === chain && a.address === decodedAddress);
   if (!asset) notFound();
 
-  return <AssetDetail asset={asset} />;
+  return <AssetDetail key={asset.id} asset={asset} />;
 }

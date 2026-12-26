@@ -1,0 +1,119 @@
+.quick-search { position: relative; }
+.quick-search .matches {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 5px;
+  background: var(--surface);
+  box-shadow: 0 16px 36px -18px rgb(14 26 43 / 30%);
+}
+.matches ul { max-height: min(320px, 46dvh); overflow: auto; }
+.matches p:not(:empty) { padding: 12px; color: var(--muted); margin: 0; }
+.matches li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 8px;
+  color: var(--ink);
+  font-weight: 550;
+  cursor: pointer;
+}
+.matches li:hover { background: var(--hover); }
+.matches li[aria-selected="true"] { background: var(--brand-soft); color: var(--brand); }
+.matches li small { margin-left: auto; color: var(--muted); max-width: 50%; }
+.title-check { display: inline-block; margin-left: 9px; vertical-align: baseline; }
+
+.asset-layout {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 20px;
+  padding-block: 20px 48px;
+}
+.panel-heading, .swatches, .options, .copy-row, .facts > div, .identifier, .fallback {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.panel-heading { margin: -4px 0 14px; }
+.swatches { gap: 0; }
+.swatches button { display: grid; place-items: center; width: 34px; height: 32px; border-radius: 50%; }
+.swatches button span {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+}
+.swatches button[aria-pressed="true"] span { outline: 2px solid var(--brand); outline-offset: 2px; }
+[data-bg="Light"] { background: white; }
+[data-bg="Dark"] { background: var(--ink); color: white; }
+[data-bg="Transparent"] {
+  background: repeating-conic-gradient(#edf1f5 0 25%, white 0 50%) center / 20px 20px;
+}
+.swatches [data-bg="Transparent"] { background-size: 10px 10px; }
+.preview-frame {
+  display: grid;
+  place-items: center;
+  height: clamp(292px, 36vh, 384px);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.options { margin-top: 16px; font-weight: 550; }
+.options .segments { min-width: 0; }
+.options .segments button { padding-inline: 10px; }
+.file-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 20px; }
+.file-actions .button { min-height: 42px; }
+.details { display: grid; gap: 16px; min-width: 0; }
+.links { display: grid; gap: 8px; margin-top: 14px; }
+.copy-row, .identifier { position: relative; border-radius: 8px; min-width: 0; }
+.copy-row {
+  padding: 9px 12px;
+  background: var(--hover);
+  border: 1px solid var(--line-2);
+  text-align: left;
+  font-size: 13px;
+  font-weight: 550;
+}
+.copy-row code, .identifier code { color: var(--ink-2); font-size: 12px; font-weight: 400; }
+.copy-row code { margin-top: 3px; }
+.copy-row:hover, .identifier:hover { color: var(--brand); border-color: #cdbef7; background: var(--brand-soft); }
+.note, .fallback { font-size: 13px; color: var(--muted); }
+.note { margin-top: 12px; }
+.note code { font-size: 12px; overflow-wrap: anywhere; }
+.facts { margin-top: 10px; }
+.facts > div { min-height: 40px; padding-block: 7px; }
+.facts > div:last-child { padding-bottom: 0; }
+.facts > div + div { border-top: 1px solid var(--line-2); }
+.facts dt { color: var(--muted); }
+.facts dd { text-align: right; font-weight: 550; overflow-wrap: anywhere; }
+.identifier { padding: 6px; max-width: 100%; text-align: right; }
+.identifier .feedback { min-width: 74px; inset-inline-start: auto; }
+.fallback { justify-content: start; padding-inline: 12px; }
+.fallback > span { flex: none; }
+
+@media (max-width: 900px) {
+  .asset-layout { grid-template-columns: minmax(0, 1fr); max-width: 720px; }
+}
+@media (max-width: 560px) {
+  .asset-layout { padding-top: 14px; gap: 14px; }
+  .asset-layout .panel { padding: 14px; }
+  .swatches button { width: 40px; height: 40px; }
+  .panel-heading { margin-bottom: 10px; }
+  .preview-frame { height: 274px; }
+  .options { display: grid; grid-template-columns: 1fr; gap: 6px; margin-top: 12px; }
+  .options .segments button { flex: 1; padding-inline: 6px; }
+  .file-actions { gap: 6px; margin-top: 14px; }
+  .file-actions .button { padding-inline: 5px; gap: 5px; font-size: 13px; }
+  .identifier { min-height: 40px; }
+}
+@media (max-width: 359px) {
+  .file-actions { grid-template-columns: 1fr; }
+}

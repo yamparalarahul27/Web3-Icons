@@ -61,16 +61,16 @@ export function LoginForm({ next }: { next: string }) {
         placeholder="Enter 4-digit PIN"
         aria-label="Admin PIN"
         disabled={busy}
-        className="rounded-lg border border-neutral-800 bg-neutral-900/60 px-3 py-2.5 text-center text-lg tracking-[0.5em] text-neutral-100 placeholder:text-sm placeholder:tracking-normal placeholder:text-neutral-500 outline-none transition-colors focus:border-neutral-600 disabled:opacity-60"
+        className="rounded-lg border border-[var(--line)] bg-[var(--hover)] px-3 py-2.5 text-center text-lg tracking-[0.5em] placeholder:text-sm placeholder:tracking-normal placeholder:text-[var(--muted)]"
       />
       <button
         type="submit"
         disabled={busy || pin.length !== PIN_LENGTH}
-        className="rounded-lg bg-white px-4 py-2.5 text-sm font-medium text-neutral-900 transition-[background-color,scale] hover:bg-neutral-200 active:scale-[0.98] disabled:opacity-50"
+        className="button primary h-11"
       >
         {busy ? "Checking…" : "Enter"}
       </button>
-      {error && <p className="text-sm text-red-400">{error}</p>}
+      {error && <p role="alert" className="text-sm text-[var(--neg)]">{error}</p>}
     </form>
   );
 }

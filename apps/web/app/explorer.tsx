@@ -1,333 +1,281 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CHAINS, kindOf, type AssetKind } from "@fin/shared";
+import {
+  ArrowUpRight, ArrowsDownUp, CaretDown, Copy, List, MagnifyingGlass,
+  SealCheck, SquaresFour, X,
+} from "@phosphor-icons/react";
+import { kindOf, type AssetKind } from "@fin/shared";
 import type { CatalogAsset } from "../lib/manifest";
+import { Action } from "./action";
+import { assetName, assetPath, assetSubtitle, chainLabel, copyPng, imagePath } from "./asset-tools";
 import { LogoImg } from "./logo-img";
+import { PageBand } from "./page-band";
 
-/** How many cards to show before "Load more". */
 const PAGE_SIZE = 60;
+const categories = [
+  ["all", "All"], ["token", "Tokens"], ["protocol", "Protocols"],
+  ["network", "Networks"], ["wallet", "Wallets"],
+] as const;
 
-const chainLabelOf = (chain: string) =>
-  CHAINS[chain as keyof typeof CHAINS]?.label ?? chain;
+// A cross-section of the library before the alphabetical catalog. Match
+// canonical IDs, so a duplicate ticker never displaces a featured asset.
+const featured = new Map([
+  "bitcoin:native",
+  "ethereum:native",
+  "solana:native",
+  "wallet:metamask",
+  "ethereum:0x1f9840a85d5af5bf1d1762f925bdaddc4201f984", // UNI
+  "network:arbitrum",
+  "smartchain:native",
+  "ethereum:0x7fc66500c84a76ad7e9c93437bfc5ac33e2ddae9", // AAVE
+  "wallet:phantom",
+  "ethereum:0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48", // USDC
+  "dogecoin:native",
+  "solana:JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN", // JUP
+  "network:op-mainnet",
+  "wallet:trust-wallet",
+  "ethereum:0xdac17f958d2ee523a2206206994597c13d831ec7", // USDT
+  "ethereum:0x95ad61b0a150d79219dcf64e1e6cc01f0b64c4ce", // SHIB
+  "ethereum:0x514910771af9ca656af840dff83e8264ecf986ca", // LINK
+  "ethereum:0x152649ea73beab28c5b49b26eb48f7ead6d4c898", // CAKE
+  "network:sui",
+  "wallet:zerion",
+  "protocol:morpho-blue",
+  "wallet:exodus",
+  "protocol:curve-dex",
+  "ethereum:0x6b175474e89094c44da98b954eedeac495271d0f", // DAI
+  "wallet:ledger-live",
+  "network:monad",
+  "protocol:pendle",
+  "ethereum:0x6982508145454ce325ddbe47a25d4ec3d2311933", // PEPE
+  "protocol:lido",
+  "network:mantle",
+  "wallet:binance-defi-wallet",
+  "network:base",
+  "protocol:aave-v3",
+  "protocol:rocket-pool",
+  "protocol:uniswap-v4",
+  "protocol:maple",
+  "protocol:sparklend",
+  "protocol:kamino-lend",
+  "protocol:sky-lending",
+].map((id, index) => [id, index]));
 
-type KindFilter = "all" | AssetKind;
-const KIND_LABEL: Record<AssetKind, string> = {
-  token: "Tokens",
-  protocol: "Protocols",
-  network: "Networks",
-  wallet: "Wallets",
+type Filters = {
+  q: string;
+  kind: "all" | AssetKind;
+  chain: string;
+  sort: string;
+  view: string;
 };
 
+const defaults: Filters = { q: "", kind: "all", chain: "all", sort: "featured", view: "grid" };
+
 export function Explorer({ assets }: { assets: CatalogAsset[] }) {
-  const [query, setQuery] = useState("");
-  const [kind, setKind] = useState<KindFilter>("all");
-  const [chain, setChain] = useState<string>("all");
+  const params = useSearchParams();
+  const [filters, setFilters] = useState<Filters>(() => ({
+    q: params.get("q") ?? "",
+    kind: categories.find(([key]) => key === params.get("kind"))?.[0] ?? "all",
+    chain: params.get("kind") === "token" && assets.some((asset) =>
+      kindOf(asset.chain) === "token" && asset.chain === params.get("chain")
+    ) ? params.get("chain")! : "all",
+    sort: params.get("sort") === "name" ? "name" : "featured",
+    view: params.get("view") === "list" ? "list" : "grid",
+  }));
+  const { q, kind, chain, sort, view } = filters;
   const [visible, setVisible] = useState(PAGE_SIZE);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const sentinelRef = useRef<HTMLButtonElement>(null);
 
-  // Category counts for the top-level switcher (only kinds that are present).
-  const kinds = useMemo(() => {
-    const counts = new Map<AssetKind, number>();
-    for (const a of assets) {
-      const k = kindOf(a.chain);
-      counts.set(k, (counts.get(k) ?? 0) + 1);
-    }
-    return (["token", "protocol", "network", "wallet"] as AssetKind[])
-      .filter((k) => counts.has(k))
-      .map((k) => [k, counts.get(k)!] as const);
-  }, [assets]);
-
-  // Token chains, most-populated first — shown only when viewing Tokens.
-  const chains = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const a of assets) {
-      if (kindOf(a.chain) !== "token") continue;
-      counts.set(a.chain, (counts.get(a.chain) ?? 0) + 1);
-    }
-    return [...counts.entries()].sort((a, b) => b[1] - a[1]);
-  }, [assets]);
-
-  const showChains = kind === "token";
-
-  const results = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return assets.filter((a) => {
-      if (kind !== "all" && kindOf(a.chain) !== kind) return false;
-      if (showChains && chain !== "all" && a.chain !== chain) return false;
-      if (!q) return true;
-      return (
-        a.symbol.toLowerCase().includes(q) ||
-        a.name.toLowerCase().includes(q) ||
-        a.address.toLowerCase().includes(q) ||
-        a.chain.toLowerCase().includes(q) ||
-        chainLabelOf(a.chain).toLowerCase().includes(q)
-      );
-    });
-  }, [assets, query, kind, chain, showChains]);
-
-  // Any change to the active filters resets the page back to the first batch.
-  useEffect(() => {
+  function update(changes: Partial<Filters>) {
+    const next = { ...filters, ...changes };
+    setFilters(next);
     setVisible(PAGE_SIZE);
-  }, [query, kind, chain]);
-
-  // Auto-load the next batch as the sentinel nears the viewport (infinite scroll).
-  const sentinelRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = sentinelRef.current;
-    if (!el) return;
-    const obs = new IntersectionObserver(
-      (entries) => {
-        if (entries[0]?.isIntersecting) {
-          setVisible((v) => (v < results.length ? v + PAGE_SIZE : v));
-        }
-      },
-      { rootMargin: "800px" }, // prefetch before the user reaches the bottom
-    );
-    obs.observe(el);
-    return () => obs.disconnect();
-  }, [results.length, visible]);
-
-  function selectKind(k: KindFilter) {
-    setKind(k);
-    setChain("all"); // chain sub-filter only applies within Tokens
+    // Keep filters shareable and restore them when returning from a detail page.
+    const url = new URL(location.href);
+    for (const key of Object.keys(next) as (keyof Filters)[]) {
+      if (next[key] === defaults[key]) url.searchParams.delete(key);
+      else url.searchParams.set(key, next[key]);
+    }
+    window.history.replaceState(null, "", url);
+    window.scrollTo(0, 0);
   }
 
-  const filtered = query.trim() !== "" || kind !== "all" || chain !== "all";
+  useEffect(() => {
+    function shortcut(e: KeyboardEvent) {
+      if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey || e.target === searchRef.current) return;
+      e.preventDefault();
+      searchRef.current?.focus();
+    }
+    document.addEventListener("keydown", shortcut);
+    return () => document.removeEventListener("keydown", shortcut);
+  }, []);
+
+  const { counts, chains } = useMemo(() => {
+    const counts = { all: assets.length, token: 0, protocol: 0, network: 0, wallet: 0 };
+    const tokens = new Map<string, number>();
+    for (const asset of assets) {
+      const category = kindOf(asset.chain);
+      counts[category]++;
+      if (category === "token") tokens.set(asset.chain, (tokens.get(asset.chain) ?? 0) + 1);
+    }
+    return { counts, chains: [...tokens].sort((a, b) => b[1] - a[1]) };
+  }, [assets]);
+
+  const results = useMemo(() => {
+    const query = q.trim().toLowerCase();
+    const matches = assets.filter((a) => {
+      if (kind !== "all" && kindOf(a.chain) !== kind) return false;
+      if (chain !== "all" && a.chain !== chain) return false;
+      return !query || [a.symbol, a.name, a.address, a.chain, chainLabel(a.chain)]
+        .some((text) => text.toLowerCase().includes(query));
+    });
+    const rank = (a: CatalogAsset) => {
+      const exact = query && [a.symbol, a.name, a.address].some((text) => text.toLowerCase() === query);
+      return (exact ? 0 : featured.size + 1) + (featured.get(a.id) ?? featured.size);
+    };
+    return sort === "name"
+      ? matches.sort((a, b) => assetName(a).localeCompare(assetName(b), "en"))
+      : matches.sort((a, b) => rank(a) - rank(b));
+  }, [assets, q, kind, chain, sort]);
+
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || !("IntersectionObserver" in window)) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry?.isIntersecting) setVisible((v) => v + PAGE_SIZE);
+    }, { rootMargin: "500px" });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [results.length, visible]);
+
+  const countLabel = `${results.length.toLocaleString("en-US")} ${results.length === 1 ? "logo" : "logos"}`;
+  const hasSearch = !!q.trim() || chain !== "all";
 
   return (
-    <div>
-      <div className="sticky top-0 z-10 -mx-6 mb-6 bg-neutral-950/80 px-6 py-4 backdrop-blur">
-        <div className="relative">
-          <svg
-            className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-neutral-500"
-            viewBox="0 0 20 20"
-            fill="none"
-            aria-hidden
-          >
-            <circle cx="9" cy="9" r="6" stroke="currentColor" strokeWidth="1.6" />
-            <path d="m14 14 3 3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-          </svg>
+    <div className="library">
+      <PageBand
+        title="Web3 logo library"
+        subtitle="Select a logo to copy it, or its name for sizes and links."
+      >
+        <div className="search">
+          <MagnifyingGlass aria-hidden size={19} weight="bold" />
           <input
+            ref={searchRef}
             type="search"
-            autoFocus
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by symbol, name, contract, or chain…"
-            className="w-full rounded-xl border border-neutral-800 bg-neutral-900/60 py-3 pl-10 pr-4 text-sm text-neutral-100 placeholder:text-neutral-500 outline-none transition focus:border-neutral-600"
+            aria-label="Search logos"
+            aria-keyshortcuts="/"
+            value={q}
+            placeholder="Search by name, ticker or address"
+            onChange={(e) => update({ q: e.target.value })}
           />
+          {q ? (
+            <button aria-label="Clear search" onClick={() => {
+              update({ q: "" });
+              searchRef.current?.focus();
+            }}><X size={16} weight="bold" aria-hidden /></button>
+          ) : <kbd aria-hidden>/</kbd>}
         </div>
+      </PageBand>
 
-        {/* Category switcher */}
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Chip label="All" count={assets.length} active={kind === "all"} onClick={() => selectKind("all")} />
-          {kinds.map(([k, count]) => (
-            <Chip
-              key={k}
-              label={KIND_LABEL[k]}
-              count={count}
-              active={kind === k}
-              onClick={() => selectKind(k)}
-            />
-          ))}
-        </div>
-
-        {/* Chain sub-filter — a compact dropdown (secondary to the kind tabs),
-            shown only within Tokens. */}
-        {showChains && chains.length > 0 && (
-          <div className="relative mt-3 inline-block">
-            <select
-              value={chain}
-              onChange={(e) => setChain(e.target.value)}
-              aria-label="Filter by chain"
-              className="appearance-none rounded-lg border border-neutral-800 bg-neutral-900/60 py-1.5 pl-3 pr-9 text-sm text-neutral-300 outline-none transition-colors hover:border-neutral-600 focus:border-neutral-600"
-            >
-              <option value="all">All chains ({chains.reduce((n, [, c]) => n + c, 0)})</option>
-              {chains.map(([c, count]) => (
-                <option key={c} value={c}>
-                  {chainLabelOf(c)} ({count})
-                </option>
-              ))}
-            </select>
-            <svg
-              className="pointer-events-none absolute right-3 top-1/2 size-3.5 -translate-y-1/2 text-neutral-500"
-              viewBox="0 0 20 20"
-              fill="none"
-              aria-hidden
-            >
-              <path d="m6 8 4 4 4-4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
+      <main className="wrap library-main">
+        <div className="filter-row">
+          <div className="segments categories" role="group" aria-label="Category">
+            {categories.map(([key, label]) => (
+              <button
+                key={key}
+                aria-pressed={kind === key}
+                onClick={() => update({ kind: key, chain: "all" })}
+              >
+                {label} <span className="num">{counts[key].toLocaleString("en-US")}</span>
+              </button>
+            ))}
           </div>
-        )}
+          <div className="display-options">
+            {kind !== "token" && !hasSearch && <span className="mobile-count">{countLabel}</span>}
+            {kind === "token" && (
+              <label className="select">
+                <select
+                  aria-label="Filter by chain"
+                  value={chain}
+                  onChange={(e) => update({ chain: e.target.value })}
+                >
+                  <option value="all">All chains</option>
+                  {chains.map(([key, count]) => (
+                    <option key={key} value={key}>{chainLabel(key)}{key !== chain && ` (${count})`}</option>
+                  ))}
+                </select>
+                <CaretDown size={13} aria-hidden />
+              </label>
+            )}
+            <label className="select sort">
+              <ArrowsDownUp size={15} aria-hidden />
+              <select aria-label="Sort logos" value={sort} onChange={(e) => update({ sort: e.target.value })}>
+                <option value="featured">Featured</option>
+                <option value="name">Name A–Z</option>
+              </select>
+              <CaretDown size={13} aria-hidden />
+            </label>
+            <div className="segments view-switch" role="group" aria-label="Layout">
+              <button title="Grid view" aria-label="Grid view" aria-pressed={view === "grid"} onClick={() => update({ view: "grid" })}>
+                <SquaresFour aria-hidden size={19} weight={view === "grid" ? "fill" : "regular"} />
+              </button>
+              <button title="List view" aria-label="List view" aria-pressed={view === "list"} onClick={() => update({ view: "list" })}>
+                <List aria-hidden size={19} weight="bold" />
+              </button>
+            </div>
+          </div>
+        </div>
 
-        <p className="mt-2 text-xs text-neutral-500">
-          {results.length.toLocaleString()}
-          {results.length === 1 ? " asset" : " assets"}
-          {kind !== "all" ? ` · ${KIND_LABEL[kind as AssetKind]}` : ""}
-          {showChains && chain !== "all" ? ` on ${chainLabelOf(chain)}` : ""}
-          {query.trim() ? ` matching “${query.trim()}”` : ""}
-        </p>
-      </div>
-
-      {results.length === 0 ? (
-        <p className="py-16 text-center text-sm text-neutral-500">
-          {filtered
-            ? "No logos match your filters. Try a different symbol or chain."
-            : "No logos yet."}
-        </p>
-      ) : (
-        <>
-          {/* Continuous shelves: column-gap is 0 so each card's base ledge
-              abuts its neighbour and reads as one shelf per row. */}
-          <ul className="grid grid-cols-3 gap-y-8 sm:grid-cols-4 lg:grid-cols-6">
+        <div className={hasSearch && results.length ? "result-count" : "sr-only"} role="status">
+          {countLabel}
+        </div>
+        {!results.length ? (
+          <section className="empty panel">
+            <MagnifyingGlass aria-hidden size={30} />
+            <h2>{assets.length ? "No logos match those filters" : "No logos available"}</h2>
+            {assets.length > 0 && <button className="button" onClick={() => update(defaults)}>Clear all filters</button>}
+          </section>
+        ) : (
+          <ul className={view === "list" ? "logo-list" : "logo-grid"}>
             {results.slice(0, visible).map((asset) => (
               <AssetCard key={asset.id} asset={asset} />
             ))}
           </ul>
-
-          {visible < results.length && (
-            <div ref={sentinelRef} className="mt-10 flex justify-center py-4 text-xs text-neutral-600">
-              Loading more…
-            </div>
-          )}
-        </>
-      )}
+        )}
+        {visible < results.length && (
+          <button className="button load-more" ref={sentinelRef} onClick={() => setVisible(visible + PAGE_SIZE)}>
+            Load more logos
+          </button>
+        )}
+      </main>
     </div>
   );
 }
 
-function Chip({
-  label,
-  count,
-  active,
-  onClick,
-}: {
-  label: string;
-  count: number;
-  active: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      aria-pressed={active}
-      className={`rounded-full px-3 py-1 text-sm ring-1 transition-[background-color,color,box-shadow,scale] active:scale-[0.96] ${
-        active
-          ? "bg-white text-neutral-900 ring-white"
-          : "text-neutral-300 ring-neutral-700 hover:ring-neutral-500"
-      }`}
-    >
-      {label}
-      <span className="ml-1.5 text-xs tabular-nums opacity-70">{count}</span>
-    </button>
-  );
-}
-
 function AssetCard({ asset }: { asset: CatalogAsset }) {
-  // The icon is the primary action: click copies the PNG to the clipboard, the
-  // card blurs, and an "Icon Copied" overlay confirms before reverting.
-  const [imgState, setImgState] = useState<"idle" | "busy" | "done" | "error">("idle");
-  const href = `/asset/${asset.chain}/${encodeURIComponent(asset.address)}`;
-
-  async function copyImage() {
-    if (imgState === "busy") return;
-    setImgState("busy");
-    try {
-      const res = await fetch(
-        `/api/image?chain=${encodeURIComponent(asset.chain)}&address=${encodeURIComponent(asset.address)}&size=256`,
-      );
-      if (!res.ok) throw new Error("fetch failed");
-      const blob = await res.blob();
-      await navigator.clipboard.write([new ClipboardItem({ [blob.type || "image/png"]: blob })]);
-      setImgState("done");
-    } catch {
-      setImgState("error");
-    } finally {
-      setTimeout(() => setImgState("idle"), 1300);
-    }
-  }
-
-  const copied = imgState === "done";
-  const failed = imgState === "error";
-
+  const name = assetName(asset);
   return (
-    <li className="group relative flex flex-col">
-      <div
-        className={`relative mx-1.5 flex flex-1 flex-col items-center justify-center overflow-hidden rounded-2xl border px-3 py-6 transition-colors ${
-          copied || failed
-            ? "border-neutral-600 bg-neutral-900/70"
-            : "border-transparent bg-neutral-900/40"
-        }`}
+    <li className="logo-entry">
+      <Action
+        className="copy-logo"
+        label={`Copy ${asset.symbol} icon`}
+        run={() => copyPng(imagePath(asset, 256))}
       >
-        {/* Card content — lifts on hover to make room for "View", and blurs
-            behind the copied/failed overlay. */}
-        <div
-          className={`flex flex-col items-center transition duration-300 ease-out group-hover:-translate-y-3 ${
-            copied || failed ? "blur-[2px]" : ""
-          }`}
-        >
-          <button
-            onClick={copyImage}
-            aria-label={`Copy ${asset.symbol} icon`}
-            title="Click to copy icon"
-            className="grid size-16 cursor-copy place-items-center overflow-hidden rounded-xl bg-[repeating-conic-gradient(#262626_0_25%,#1a1a1a_0_50%)] bg-[length:14px_14px] transition-transform active:scale-95"
-          >
-            <LogoImg src={asset.logo.png64} symbol={asset.symbol} alt={asset.symbol} size={48} />
-          </button>
-
-          <div className="mt-3 flex items-center gap-1 text-center">
-            <p className="max-w-[9rem] truncate text-sm font-medium text-neutral-100">
-              {asset.name}
-            </p>
-            {asset.verified && (
-              <svg
-                className="size-3.5 shrink-0 text-sky-400"
-                viewBox="0 0 20 20"
-                fill="currentColor"
-                aria-label="verified"
-              >
-                <path
-                  fillRule="evenodd"
-                  d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm3.7-9.3a1 1 0 0 0-1.4-1.4L9 10.6 7.7 9.3a1 1 0 0 0-1.4 1.4l2 2a1 1 0 0 0 1.4 0l4-4Z"
-                  clipRule="evenodd"
-                />
-              </svg>
-            )}
-          </div>
-          <p className="text-xs uppercase tracking-wide text-neutral-500">({asset.symbol})</p>
-        </div>
-
-        {/* "View" rides in from below on hover — no empty space reserved. */}
-        <Link
-          href={href}
-          className="absolute bottom-4 left-1/2 -translate-x-1/2 translate-y-2 rounded-full px-2.5 py-1 text-xs text-neutral-300 opacity-0 transition duration-300 ease-out hover:text-neutral-100 focus-visible:translate-y-0 focus-visible:opacity-100 group-hover:translate-y-0 group-hover:opacity-100"
-        >
-          View →
-        </Link>
-
-        {/* Copy confirmation overlay. */}
-        {(copied || failed) && (
-          <div className="pointer-events-none absolute inset-0 grid place-items-center bg-neutral-950/40">
-            <span
-              className={`text-xs font-medium ${copied ? "text-emerald-400" : "text-red-400"}`}
-            >
-              {copied ? "✓ Icon Copied" : "Copy failed"}
-            </span>
-          </div>
-        )}
-      </div>
-
-      {/* Contact shadow — grounds the tile onto the shelf. */}
-      <div className="mx-auto mt-3 h-2.5 w-1/2 rounded-[50%] bg-black/45 blur-md" />
-
-      {/* Shelf — a lit front lip, a hint of surface depth, and a cast shadow.
-          Column-gap is 0 so each card's full-width shelf abuts its neighbour
-          into one continuous ledge per row. */}
-      <div className="-mt-1 w-full">
-        <div className="h-px w-full bg-white/30" />
-        <div className="h-2 w-full bg-gradient-to-b from-white/[0.06] to-transparent" />
-        <div className="h-5 w-full bg-gradient-to-b from-black/55 to-transparent" />
-      </div>
+        <LogoImg src={asset.logo.png128} symbol={asset.symbol} size={56} />
+        <span className="copy-hint"><Copy aria-hidden size={16} /> <span>Copy PNG</span></span>
+      </Action>
+      <Link href={assetPath(asset)} prefetch={false} className="entry-link" title={`View ${name} details`}>
+        <span className="logo-title">
+          <span className="truncate">{name}</span>
+          {asset.verified && <SealCheck size={15} weight="fill" className="verified" aria-label="Verified" />}
+        </span>
+        <span className="logo-subtitle">{assetSubtitle(asset)}</span>
+        <ArrowUpRight className="details-arrow" size={16} aria-hidden />
+      </Link>
     </li>
   );
 }

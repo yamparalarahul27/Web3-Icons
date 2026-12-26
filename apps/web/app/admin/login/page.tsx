@@ -1,3 +1,4 @@
+import { PageBand } from "../../page-band";
 import { LoginForm } from "./login-form";
 
 export const dynamic = "force-dynamic";
@@ -12,12 +13,15 @@ export default async function AdminLoginPage({
   const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : "/admin";
 
   return (
-    <main className="mx-auto flex min-h-screen max-w-sm flex-col justify-center px-6">
-      <h1 className="text-xl font-semibold tracking-tight">Admin access</h1>
-      <p className="mt-1 text-sm text-neutral-400">
-        Enter the 4-digit admin PIN to manage the logo review queue.
-      </p>
-      <LoginForm next={safeNext} />
-    </main>
+    <>
+      <PageBand back title="Admin access" />
+      <main className="wrap py-10">
+        <section className="panel mx-auto max-w-sm">
+          <h2>Logo review queue</h2>
+          <p className="mt-2 text-[var(--muted)]">Enter your four-digit PIN to manage logos.</p>
+          <LoginForm next={safeNext} />
+        </section>
+      </main>
+    </>
   );
 }
